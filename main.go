@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"strconv"
 )
 
 type API struct {
@@ -58,25 +59,49 @@ func artistsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// filtrage si q présent
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	yearMin, _ := strconv.Atoi(r.URL.Query().Get("year_min"))
+	yearMax, _ := strconv.Atoi(r.URL.Query().Get("year_max"))
+	membersMin, _ := strconv.Atoi(r.URL.Query().Get("members_min"))
+
 	var filtered []Artist
-	if q == "" {
-		filtered = artists
-	} else {
-		ql := strings.ToLower(q)
-		for _, a := range artists {
-			if strings.Contains(strings.ToLower(a.Name), ql) {
-				filtered = append(filtered, a)
-				continue
-			}
-			// rechercher aussi dans les membres
-			for _, m := range a.Members {
-				if strings.Contains(strings.ToLower(m), ql) {
-					filtered = append(filtered, a)
-					break
-				}
-			}
-		}
+	for _, a := range artists {
+
+    	// 1) Filtre texte
+    	if q != "" {
+        	ql := strings.ToLower(q)
+        	match := strings.Contains(strings.ToLower(a.Name), ql)
+        	if !match {
+            	for _, m := range a.Members {
+                	if strings.Contains(strings.ToLower(m), ql) {
+                    	match = true
+                    	break
+                	}
+            	}
+        	}
+        	if !match {
+            	continue
+        	}
+    	}
+
+    	// 2) Filtre année min
+    	if yearMin != 0 && a.CreationDate < yearMin {
+        	continue
+    	}
+
+    	// 3) Filtre année max
+    	if yearMax != 0 && a.CreationDate > yearMax {
+        	continue
+    	}
+
+    	// 4) Filtre membres min
+    	if membersMin != 0 && len(a.Members) < membersMin {
+        	continue
+    	}
+
+    	// 5) Ajouter à la liste filtrée
+    	filtered = append(filtered, a)
 	}
+
 
 	// 3) Charger et exécuter le template
 	tmpl, err := template.ParseFiles("templates/artiste.html")
@@ -87,9 +112,18 @@ func artistsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// passer les artistes filtrés et la requête au template
 	data := struct {
-		Artists []Artist
-		Query   string
-	}{Artists: filtered, Query: q}
+		Artists    []Artist
+		Query      string
+		YearMin    int
+		YearMax    int
+		MembersMin int
+	}{
+		Artists:    filtered,
+		Query:      q,
+		YearMin:    yearMin,
+		YearMax:    yearMax,
+		MembersMin: membersMin,
+	}
 
 	tmpl.Execute(w, data)
 }
